@@ -110,6 +110,13 @@ def find_or_create_social_user(provider, subject, email, display_name=None):
         except sqlite3.IntegrityError as exc:
             raise ValueError("Could not create user") from exc
 
+    try:
+        from flask import g, has_request_context
+
+        if has_request_context():
+            g.playtracker_new_user = True  # lets the route report sign_up vs login
+    except Exception:
+        pass
     return get_user_payload(user_id)
 
 

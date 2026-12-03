@@ -21,7 +21,8 @@ import { BeachVolleyballMark } from '../components/TemplateGlyph';
 import { APP_TAGLINE } from '../constants/brand';
 import { colors, glassPeach, spacing } from '../constants/theme';
 import { useContentMaxWidth } from '../lib/layout';
-import { markIntroSeen } from '../lib/onboarding';
+import { claimOnboardingEvent, markIntroSeen } from '../lib/onboarding';
+import { trackEvent } from '../lib/posthog';
 import { useThemeTokens } from '../lib/theme';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -75,6 +76,7 @@ export function WelcomeScreen({ navigation }: Props) {
     finishing.current = true;
     try {
       await markIntroSeen();
+      if (await claimOnboardingEvent()) trackEvent('onboarding_completed', { step: 'intro_finished' });
     } finally {
       navigation.replace('Login');
     }

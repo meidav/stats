@@ -9,6 +9,8 @@
  */
 import PostHog from 'posthog-react-native';
 import { Platform } from 'react-native';
+import * as Updates from 'expo-updates';
+import appConfig from '../../app.json';
 
 const POSTHOG_KEY = 'phc_BhbTt7C4aSQmfmiPnPNGWkbUi8zAKQp7SoKCiggp92Y2'; // public, write-only
 const POSTHOG_HOST = 'https://us.i.posthog.com';
@@ -20,8 +22,23 @@ export const posthog = new PostHog(POSTHOG_KEY, {
   personProfiles: 'identified_only',
 });
 
+const expoConfig: any = (appConfig as any).expo || {};
+const nativeBuild =
+  Platform.OS === 'ios' ? expoConfig.ios?.buildNumber : expoConfig.android?.versionCode;
+
+// Super properties on every event. update_id / update_channel / runtime_version say which OTA
+// bundle fired the event (null on the embedded build).
 void Promise.resolve(
-  posthog.register({ app: 'playtracker', platform: Platform.OS, surface: 'playtracker-app' }),
+  posthog.register({
+    app: 'playtracker',
+    platform: Platform.OS,
+    surface: 'playtracker-app',
+    app_version: expoConfig.version ?? null,
+    build_number: nativeBuild != null ? String(nativeBuild) : null,
+    update_id: (Updates as any).updateId ?? null,
+    update_channel: (Updates as any).channel ?? null,
+    runtime_version: (Updates as any).runtimeVersion ?? null,
+  }),
 ).catch(() => {});
 
 type Props = Record<string, string | number | boolean | null | undefined>;
@@ -44,12 +61,12 @@ export function trackScreen(name: string, properties?: Props): void {
   } catch {}
 }
 
-/** Tie this device's events to a signed-in user id (internal id, not email). */
-export function identifyUser(userId: string | number | null | undefined): void {
-  // Never use an email address as the PostHog id.
+/** Tie this device's events to a signed-in user id (internal id, never the email); email is a person property only. */
+export function identifyUser(userId: string | number | null | undefined, email?: string | null): void {
   if (userId == null || userId === '' || String(userId).includes('@')) return;
   try {
-    posthog.identify(String(userId));
+    const props = email && String(email).includes('@') ? { email: String(email).toLowerCase() } : undefined;
+    posthog.identify(String(userId), props as any);
   } catch {}
 }
 
