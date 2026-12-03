@@ -27,7 +27,7 @@ Flask-JWT-Extended==4.6.0
 Flask-CORS==4.0.0
 
 # Production server
-gunicorn==21.2.0
+gunicorn==22.0.0
 pytz
 google-auth==2.29.0
 # Apple Sign In identity token verification (RS256 needs the crypto extra)
