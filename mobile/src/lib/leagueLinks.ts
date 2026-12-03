@@ -2,6 +2,7 @@ import { Platform, Share } from 'react-native';
 
 import { APP_NAME, APP_URL } from '../constants/brand';
 import type { League } from '../types';
+import { trackEvent } from './posthog';
 
 export function leagueWebUrl(slug: string) {
   return `${APP_URL}/l/${encodeURIComponent(slug)}`;
@@ -34,16 +35,19 @@ export async function shareLeague(
   if (url) {
     const title = `${league.name} standings on ${APP_NAME}`;
     if (Platform.OS === 'ios') {
-      await Share.share({ title, message: title, url });
+      const shared = await Share.share({ title, message: title, url });
+      if (shared.action !== Share.dismissedAction) trackEvent('invite_sent', { method: 'link', visibility: league.visibility });
       return;
     }
-    await Share.share({ title, message: `${title}\n${url}` });
+    const shared = await Share.share({ title, message: `${title}\n${url}` });
+    if (shared.action !== Share.dismissedAction) trackEvent('invite_sent', { method: 'link', visibility: league.visibility });
     return;
   }
 
   if (league.invite_code) {
     const message = `Join ${league.name} on ${APP_NAME}. Invite code: ${league.invite_code}`;
-    await Share.share({ title: league.name, message });
+    const shared = await Share.share({ title: league.name, message });
+    if (shared.action !== Share.dismissedAction) trackEvent('invite_sent', { method: 'invite_code', visibility: league.visibility });
   }
 }
 

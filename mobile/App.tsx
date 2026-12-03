@@ -208,15 +208,16 @@ function trackCurrentRoute() {
 function useAnalyticsIdentity() {
   const { user } = useAuth();
   const userId = user?.id != null ? String(user.id) : null;
+  const userEmail = user?.email ?? null;
   const lastUserId = useRef<string | null>(null);
   useEffect(() => {
     if (userId) {
-      identifyUser(userId);
+      identifyUser(userId, userEmail);
     } else if (lastUserId.current) {
       resetAnalyticsUser();
     }
     lastUserId.current = userId;
-  }, [userId]);
+  }, [userId, userEmail]);
 }
 
 function AppRoot() {

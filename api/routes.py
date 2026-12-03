@@ -1,7 +1,7 @@
 from urllib.parse import unquote
 import os
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     get_jwt_identity,
@@ -24,6 +24,7 @@ from api.apple_auth import (
     find_or_create_apple_user,
     verify_apple_identity_token,
 )
+from api import posthog_server
 from api.brand import APP_DOMAIN, APP_NAME, APP_TAGLINE, APP_URL
 from api.google_auth import (
     find_or_create_google_user,
@@ -97,6 +98,18 @@ def _player_payload(stats, league, sport, user_id=None):
     return payload
 
 
+def _report_social_auth(user, provider):
+    """sign_up_completed for a brand-new social account, login_completed otherwise."""
+    try:
+        email = user.get("email") if isinstance(user, dict) else None
+        if getattr(g, "playtracker_new_user", False):
+            posthog_server.sign_up_completed(user["id"], provider, email)
+        else:
+            posthog_server.login_completed(user["id"], provider, email)
+    except Exception:
+        pass
+
+
 def register_routes(api):
     @api.route("/health", methods=["GET"])
     def health():
@@ -147,6 +160,7 @@ def register_routes(api):
             touch_last_seen(user.id)
         except Exception:
             pass
+        posthog_server.login_completed(user.id, "email", getattr(user, "email", None))
         return jsonify({"access_token": token, "user": user_payload(user)})
 
     @api.route("/auth/register", methods=["POST"])
@@ -169,6 +183,7 @@ def register_routes(api):
             touch_last_seen(user.id)
         except Exception:
             pass
+        posthog_server.sign_up_completed(user.id, "email", getattr(user, "email", None))
         return jsonify({"access_token": token, "user": user_payload(user)}), 201
 
     @api.route("/auth/forgot-password", methods=["POST"])
@@ -207,12 +222,14 @@ def register_routes(api):
     @jwt_required()
     def api_delete_account():
         user_id = int(get_jwt_identity())
+        posthog_server.capture(user_id, "account_deletion_requested", {"scope": "account-and-data"})
         try:
             delete_account(user_id)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         except Exception as exc:
             return jsonify({"error": f"Could not delete account: {exc}"}), 500
+        posthog_server.capture(user_id, "account_deleted", {"scope": "account-and-data"})
         return jsonify({"success": True, "message": "Account deleted"})
 
     @api.route("/auth/google", methods=["POST"])
@@ -239,6 +256,7 @@ def register_routes(api):
             touch_last_seen(user["id"])
         except Exception:
             pass
+        _report_social_auth(user, "google")
         return jsonify({"access_token": token, "user": user})
 
     @api.route("/auth/apple", methods=["POST"])
@@ -268,6 +286,7 @@ def register_routes(api):
             touch_last_seen(user["id"])
         except Exception:
             pass
+        _report_social_auth(user, "apple")
         return jsonify({"access_token": token, "user": user})
 
     @api.route("/leagues", methods=["POST"])
@@ -303,6 +322,11 @@ def register_routes(api):
         except Exception as exc:
             return jsonify({"error": f"Could not create league: {exc}"}), 500
 
+        posthog_server.capture(user_id, "league_created", {
+            "visibility": visibility,
+            "focus": focus,
+            "sport_template_id": sport_template_id or None,
+        })
         sports = []
         if sport_template_id:
             template = get_template(sport_template_id)
@@ -566,6 +590,10 @@ def register_routes(api):
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
+        posthog_server.capture(user_id, "game_added", {
+            "sport_id": sport_id,
+            "league_id": sport["league_id"],
+        })
         return jsonify(game_to_dict(game)), 201
 
     @api.route("/sports/<int:sport_id>/stats", methods=["GET"])

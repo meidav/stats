@@ -14,3 +14,16 @@ export async function hasSeenIntroRecently(): Promise<boolean> {
 export async function markIntroSeen(): Promise<void> {
   await AsyncStorage.setItem(INTRO_SEEN_KEY, String(Date.now()));
 }
+
+const ONBOARDING_TRACKED_KEY = 'playtracker_onboarding_tracked';
+
+/** True exactly once per install (the intro screen can reappear every few hours). */
+export async function claimOnboardingEvent(): Promise<boolean> {
+  try {
+    if (await AsyncStorage.getItem(ONBOARDING_TRACKED_KEY)) return false;
+    await AsyncStorage.setItem(ONBOARDING_TRACKED_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}

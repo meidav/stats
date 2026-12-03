@@ -120,6 +120,7 @@ def _template_globals():
         "play_store_market_url": PLAY_STORE_MARKET_URL,
         "app_url": APP_URL,
         "contact_email": CONTACT_EMAIL,
+        "posthog_build": (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GIT_COMMIT_SHA") or "unknown")[:7],
     }
 
 @app.before_request
