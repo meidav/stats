@@ -15,6 +15,11 @@
       "appleTeamId": "74CFQ69U9S",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.org.playtracker.app"
+        ]
       }
     },
     "userInterfaceStyle": "light",
@@ -62,7 +67,8 @@
         }
       ],
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "@bacons/apple-targets"
     ],
     "owner": "stacktracker",
     "runtimeVersion": {

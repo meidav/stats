@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { api, setUnauthorizedHandler } from './api';
 import { clearCachedLeagues } from './leagueCache';
 import { clearCachedPlayers } from './playerCache';
+import { clearStandingsWidget } from './widgetSnapshot';
 import type { AppleFullName } from './socialAuth';
 import type { User } from '../types';
 
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.removeItem(USER_KEY);
     await clearCachedLeagues();
     await clearCachedPlayers();
+    clearStandingsWidget();
   }, []);
 
   useEffect(() => {

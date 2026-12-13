@@ -1,7 +1,7 @@
 import { Export, PencilSimple, Plus, Warning } from '../components/icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -30,6 +30,7 @@ import { localToday } from '../lib/datetime';
 import { useAuth } from '../lib/auth';
 import { ApiError, api } from '../lib/api';
 import { upsertCachedLeague } from '../lib/leagueCache';
+import { updateStandingsWidget } from '../lib/widgetSnapshot';
 import { shareLeague } from '../lib/leagueLinks';
 import { firstResultCopy } from '../lib/names';
 import { useThemeTokens } from '../lib/theme';
@@ -181,6 +182,20 @@ export function LeagueScreen({ route, navigation }: Props) {
     },
     [slug, token, loadStats],
   );
+
+  // Keep the iOS widget on the last league viewed. Only the current year feeds it, so the
+  // widget never shows a past season's table.
+  useEffect(() => {
+    if (loading || !league || !selectedSport) return;
+    if (selectedYear && selectedYear !== String(new Date().getFullYear())) return;
+    updateStandingsWidget({
+      leagueName: league.name || name || 'League',
+      sportName: selectedSport.name,
+      stats,
+      todayStats,
+      games,
+    });
+  }, [loading, league, selectedSport, selectedYear, stats, todayStats, games, name]);
 
   useFocusEffect(
     useCallback(() => {
