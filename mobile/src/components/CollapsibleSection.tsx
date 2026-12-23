@@ -105,6 +105,7 @@ export function CollapsibleSection({
               </Text>
             </View>
           ) : null}
+          <View style={styles.spacer} />
           {open && headerRight ? <View style={styles.headerRight}>{headerRight}</View> : null}
           {open ? (
             <CaretUp size={16} color={theme.colors.textMuted} weight="bold" />
@@ -160,7 +161,7 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
       elevation: 4,
     },
     title: {
-      flex: 1,
+      flexShrink: 1,
       fontSize: 13,
       fontWeight: '800',
       letterSpacing: 0.6,
@@ -192,6 +193,9 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
     badgeTextCollapsed: {
       color: theme.id === 'classic' ? '#121820' : '#fff',
       fontSize: 13,
+    },
+    spacer: {
+      flex: 1,
     },
     headerRight: {
       flexDirection: 'row',
