@@ -102,3 +102,31 @@ def user_extras(user_id):
     if row["has_avatar"]:
         url = f"{APP_URL}/media/avatars/{int(user_id)}?v={row['avatar_version'] or 0}"
     return {"avatar_url": url, "created_at": row["created_at"]}
+
+
+def entrants_for(user_ids):
+    """Map user id to {id, name, avatar_url} for showing who entered a game."""
+    ids = sorted({int(i) for i in user_ids if i})
+    if not ids:
+        return {}
+    _ready()
+    marks = ",".join("?" for _ in ids)
+    rows = db_manager.execute_query(
+        f"""
+        SELECT id, username, display_name, avatar_version,
+               (avatar_bytes IS NOT NULL) AS has_avatar
+        FROM users WHERE id IN ({marks})
+        """,
+        tuple(ids),
+    )
+    out = {}
+    for row in rows:
+        url = None
+        if row["has_avatar"]:
+            url = f"{APP_URL}/media/avatars/{row['id']}?v={row['avatar_version'] or 0}"
+        out[row["id"]] = {
+            "id": row["id"],
+            "name": row["display_name"] or row["username"],
+            "avatar_url": url,
+        }
+    return out

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { GlassCard } from './GlassCard';
 import { IconActionRow } from './IconActionRow';
@@ -77,6 +77,22 @@ export function GameList({ games, canEdit, winLoss, onEdit, onDelete }: Props) {
             </Text>
           </View>
           {setLine ? <Text style={styles.sets}>{setLine}</Text> : null}
+          {game.entered_by_user ? (
+            <View style={styles.enteredBy} accessibilityLabel={`Logged by ${game.entered_by_user.name}`}>
+              {game.entered_by_user.avatar_url ? (
+                <Image source={{ uri: game.entered_by_user.avatar_url }} style={styles.enteredAvatar} />
+              ) : (
+                <View style={[styles.enteredAvatar, styles.enteredFallback]}>
+                  <Text style={styles.enteredInitial}>
+                    {(game.entered_by_user.name.trim()[0] || '?').toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <Text style={styles.enteredName} numberOfLines={1}>
+                Logged by {game.entered_by_user.name}
+              </Text>
+            </View>
+          ) : null}
         </GlassCard>
         );
       })}
@@ -112,6 +128,21 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
       color: colors.textMuted,
       paddingRight: spacing.sm,
     },
+    enteredBy: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 14,
+      paddingTop: 2,
+    },
+    enteredAvatar: { width: 22, height: 22, borderRadius: 11 },
+    enteredFallback: {
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    enteredInitial: { fontSize: 11, fontWeight: '800', color: '#10151F' },
+    enteredName: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.textMuted },
     team: {
       flexDirection: 'row',
       alignItems: 'center',

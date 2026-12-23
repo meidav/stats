@@ -71,6 +71,9 @@ export type Game = {
   winner_score: number | null;
   loser_score: number | null;
   metadata: Record<string, unknown>;
+  entered_by?: number | null;
+  /** Who logged the game. Only sent to league members. */
+  entered_by_user?: { id: number; name: string; avatar_url?: string | null } | null;
 };
 
 export type PlayerStat = {

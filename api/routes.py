@@ -582,9 +582,16 @@ def register_routes(api):
         offset = int(request.args.get("offset", 0))
         games = get_games_for_sport(sport_id, year=year, limit=limit, offset=offset)
         total = count_games_for_sport(sport_id, year=year)
+        payload_games = [game_to_dict(g) for g in games]
+        if user_is_league_member(user_id, league):
+            from api.user_avatar import entrants_for
+
+            entrants = entrants_for(g.get("entered_by") for g in payload_games)
+            for g in payload_games:
+                g["entered_by_user"] = entrants.get(g.get("entered_by"))
         return jsonify(
             {
-                "games": [game_to_dict(g) for g in games],
+                "games": payload_games,
                 "total": total,
                 "limit": limit,
                 "offset": offset,
