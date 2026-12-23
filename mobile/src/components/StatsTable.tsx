@@ -5,6 +5,7 @@ import { GlassCard } from './GlassCard';
 import { spacing } from '../constants/theme';
 import { formatPlusMinus, winPctColor } from '../lib/names';
 import { competitionRanks } from '../lib/ranks';
+import type { SortDir, StatSortKey } from '../lib/listControls';
 import { useThemeTokens } from '../lib/theme';
 import type { PlayerStat } from '../types';
 
@@ -13,6 +14,12 @@ type Props = {
   stats: PlayerStat[];
   showPlusMinus?: boolean;
   onPlayerPress?: (player: string) => void;
+  /** Real standings ranks by player. Needed once rows are re-sorted. */
+  ranks?: Map<string, number | null>;
+  sortKey?: StatSortKey;
+  sortDir?: SortDir;
+  /** When set, column headers become sort buttons. */
+  onSort?: (key: StatSortKey) => void;
 };
 
 function useTableLayout() {
@@ -30,7 +37,16 @@ function useTableLayout() {
   };
 }
 
-export function StatsTable({ title, stats, showPlusMinus = true, onPlayerPress }: Props) {
+export function StatsTable({
+  title,
+  stats,
+  showPlusMinus = true,
+  onPlayerPress,
+  ranks: rankMap,
+  sortKey,
+  sortDir,
+  onSort,
+}: Props) {
   const theme = useThemeTokens();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const layout = useTableLayout();
@@ -38,7 +54,51 @@ export function StatsTable({ title, stats, showPlusMinus = true, onPlayerPress }
   if (stats.length === 0) return null;
 
   const ranks = competitionRanks(stats, 'standings');
-  const displayRanks = stats.map((row, index) => row.rank ?? ranks[index]);
+  const displayRanks = stats.map((row, index) =>
+    rankMap ? (rankMap.get(row.player) ?? '–') : (row.rank ?? ranks[index]),
+  );
+
+  function HeaderCell({
+    label,
+    k,
+    style,
+    color,
+    align,
+  }: {
+    label: string;
+    k: StatSortKey;
+    style: object;
+    color?: string;
+    align?: 'left' | 'center';
+  }) {
+    const active = sortKey === k;
+    const tint = active ? colors.primary : color;
+    const text = (
+      <Text
+        style={[
+          styles.th,
+          { fontSize: layout.headerSize, color: tint ?? colors.textMuted },
+          align === 'left' && { textAlign: 'left' },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+        {active ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+      </Text>
+    );
+    if (!onSort) return <View style={style}>{text}</View>;
+    return (
+      <TouchableOpacity
+        style={[style, styles.headerTap]}
+        onPress={() => onSort(k)}
+        accessibilityRole="button"
+        accessibilityLabel={`Sort by ${label}`}
+        hitSlop={{ top: 8, bottom: 8 }}
+      >
+        {text}
+      </TouchableOpacity>
+    );
+  }
 
   const rankStyle = [styles.rank, { width: layout.rankWidth }];
   const statStyle = [styles.stat, { width: layout.statWidth }];
@@ -52,16 +112,16 @@ export function StatsTable({ title, stats, showPlusMinus = true, onPlayerPress }
       {title ? <Text style={styles.title}>{title}</Text> : null}
       <GlassCard style={styles.card}>
         <View style={[styles.headerRow, headerPad]}>
-          <Text style={[styles.th, rankStyle, { fontSize: layout.headerSize }]}>#</Text>
-          <Text style={[styles.th, styles.player, styles.playerHeader, { fontSize: layout.headerSize }]}>
-            Player
-          </Text>
-          <Text style={[styles.th, statStyle, { fontSize: layout.headerSize, color: colors.win }]}>W</Text>
-          <Text style={[styles.th, statStyle, { fontSize: layout.headerSize, color: colors.loss }]}>L</Text>
-          <Text style={[styles.th, pctStyle, { fontSize: layout.headerSize, color: colors.neutral }]}>%</Text>
-          <Text style={[styles.th, trailingStyle, { fontSize: layout.headerSize, color: colors.neutral }]}>
-            {showPlusMinus ? '+/-' : 'G'}
-          </Text>
+          <HeaderCell label="#" k="rank" style={rankStyle} />
+          <HeaderCell label="Player" k="name" style={styles.player} align="left" />
+          <HeaderCell label="W" k="wins" style={statStyle} color={colors.win} />
+          <HeaderCell label="L" k="losses" style={statStyle} color={colors.loss} />
+          <HeaderCell label="%" k="pct" style={pctStyle} color={colors.neutral} />
+          {showPlusMinus ? (
+            <HeaderCell label="+/-" k="games" style={trailingStyle} color={colors.neutral} />
+          ) : (
+            <HeaderCell label="G" k="games" style={trailingStyle} color={colors.neutral} />
+          )}
         </View>
         {stats.map((row, index) => (
           <View key={row.player} style={[styles.dataRow, rowPad, index % 2 === 1 && styles.altRow]}>
@@ -164,7 +224,12 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
     altRow: {
       backgroundColor: theme.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(37, 99, 235, 0.06)',
     },
+    headerTap: {
+      minHeight: 32,
+      justifyContent: 'center',
+    },
     th: {
+      textAlign: 'center',
       fontWeight: '800',
       letterSpacing: 0.3,
       textTransform: 'uppercase',

@@ -1,7 +1,7 @@
 import { Export, PencilSimple, Plus, Warning } from '../components/icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -18,6 +18,8 @@ import { YearFilterRow } from '../components/YearFilterRow';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { GameList } from '../components/GameList';
+import { ListToolbar, SortMenu, type ToolbarChip } from '../components/ListToolbar';
+import { StandingsFilterSheet } from '../components/StandingsFilterSheet';
 import { GlassCard } from '../components/GlassCard';
 import { GlassHeaderButton, ScreenHeader, useHeaderContentInset } from '../components/ScreenHeader';
 import { ScreenScaffold } from '../components/ScreenScaffold';
@@ -31,7 +33,23 @@ import { useAuth } from '../lib/auth';
 import { ApiError, api } from '../lib/api';
 import { upsertCachedLeague } from '../lib/leagueCache';
 import { shareLeague } from '../lib/leagueLinks';
+import {
+  EMPTY_STAT_FILTERS,
+  GAME_SORT_OPTIONS,
+  STAT_DEFAULT_DIR,
+  STAT_SORT_OPTIONS,
+  activeStatFilterCount,
+  filterStats,
+  sortGames,
+  sortStats,
+  statSortLabel,
+  type GameSort,
+  type SortDir,
+  type StatFilters,
+  type StatSortKey,
+} from '../lib/listControls';
 import { firstResultCopy } from '../lib/names';
+import { competitionRanks } from '../lib/ranks';
 import { useThemeTokens } from '../lib/theme';
 import type { Game, League, PlayerStat, Sport } from '../types';
 import type { LeagueStackParamList } from '../navigation/types';
@@ -67,6 +85,14 @@ export function LeagueScreen({ route, navigation }: Props) {
   const [error, setError] = useState('');
   const [deleteGame, setDeleteGame] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [statSortKey, setStatSortKey] = useState<StatSortKey>('rank');
+  const [statSortDir, setStatSortDir] = useState<SortDir>('asc');
+  const [statFilters, setStatFilters] = useState<StatFilters>(EMPTY_STAT_FILTERS);
+  const [statSortMenu, setStatSortMenu] = useState(false);
+  const [statFilterOpen, setStatFilterOpen] = useState(false);
+  const [gameSort, setGameSort] = useState<GameSort>('newest');
+  const [gameSortMenu, setGameSortMenu] = useState(false);
+  const [loadingAllGames, setLoadingAllGames] = useState(false);
   const selectedIdRef = useRef<number | null>(null);
   const selectedYearRef = useRef<string | null>(selectedYear);
   const hasContentRef = useRef(false);
@@ -358,6 +384,118 @@ export function LeagueScreen({ route, navigation }: Props) {
     });
   }
 
+  // Real standings ranks, so re-sorting by name or wins never renumbers anyone.
+  const rankMap = useMemo(() => {
+    const ranks = competitionRanks(stats, 'standings');
+    const map = new Map<string, number | null>();
+    stats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
+    return map;
+  }, [stats]);
+  const rankOf = useCallback(
+    (row: { player: string }) => rankMap.get(row.player) ?? null,
+    [rankMap],
+  );
+  const statPool = useMemo(
+    () => (statFilters.includeOccasional ? [...stats, ...occasionalStats] : stats),
+    [stats, occasionalStats, statFilters.includeOccasional],
+  );
+  const standingsView = useMemo(
+    () => sortStats(filterStats(statPool, statFilters), statSortKey, statSortDir, rankOf),
+    [statPool, statFilters, statSortKey, statSortDir, rankOf],
+  );
+  const occasionalView = useMemo(
+    () =>
+      statFilters.includeOccasional
+        ? []
+        : sortStats(filterStats(occasionalStats, statFilters), statSortKey, statSortDir, rankOf),
+    [occasionalStats, statFilters, statSortKey, statSortDir, rankOf],
+  );
+  const maxPoolGames = useMemo(
+    () => Math.max(1, ...[...stats, ...occasionalStats].map((row) => row.games)),
+    [stats, occasionalStats],
+  );
+  const filterCount = activeStatFilterCount(statFilters);
+  const filtersActive = filterCount > 0;
+  const statSortActive = !(statSortKey === 'rank' && statSortDir === 'asc');
+
+  function onStatHeaderSort(key: StatSortKey) {
+    if (key === statSortKey) {
+      setStatSortDir(statSortDir === 'asc' ? 'desc' : 'asc');
+    } else {
+      setStatSortKey(key);
+      setStatSortDir(STAT_DEFAULT_DIR[key]);
+    }
+  }
+
+  const statChips: ToolbarChip[] = [];
+  if (statFilters.query.trim()) {
+    statChips.push({
+      key: 'query',
+      label: `Player: ${statFilters.query.trim()}`,
+      onRemove: () => setStatFilters({ ...statFilters, query: '' }),
+    });
+  }
+  if (statFilters.minGames > 0) {
+    statChips.push({
+      key: 'min',
+      label: `Min ${statFilters.minGames} games`,
+      onRemove: () => setStatFilters({ ...statFilters, minGames: 0 }),
+    });
+  }
+  if (statFilters.winningOnly) {
+    statChips.push({
+      key: 'win',
+      label: 'Winning record',
+      onRemove: () => setStatFilters({ ...statFilters, winningOnly: false }),
+    });
+  }
+  if (statFilters.includeOccasional) {
+    statChips.push({
+      key: 'occ',
+      label: 'With occasional players',
+      onRemove: () => setStatFilters({ ...statFilters, includeOccasional: false }),
+    });
+  }
+
+  const sortedGames = useMemo(() => sortGames(games, gameSort), [games, gameSort]);
+
+  // Games load 50 at a time, so any order but newest needs the whole year first.
+  useEffect(() => {
+    if (gameSort === 'newest' || !hasMoreGames || !selectedSport) return;
+    let cancelled = false;
+    (async () => {
+      setLoadingAllGames(true);
+      try {
+        let acc = games;
+        let more = true;
+        while (more && !cancelled) {
+          const page = await api.getSportGames(selectedSport.id, token, {
+            year: selectedYear,
+            limit: 200,
+            offset: acc.length,
+          });
+          const batch = page.games ?? [];
+          acc = [...acc, ...batch];
+          more = (page.has_more ?? false) && batch.length > 0;
+        }
+        if (!cancelled) {
+          setGames(acc);
+          setHasMoreGames(false);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : 'Could not load all games');
+        }
+      } finally {
+        if (!cancelled) setLoadingAllGames(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameSort, hasMoreGames, selectedSport, selectedYear, token]);
+
   const allTimeGames = years.reduce((sum, item) => sum + item.games, 0) || totalGames;
   const yearLabel = selectedYear ?? 'All time';
   const standingsHint =
@@ -493,47 +631,78 @@ export function LeagueScreen({ route, navigation }: Props) {
                   <StatsTable stats={todayStats} onPlayerPress={openPlayer} />
                 </CollapsibleSection>
               ) : null}
-              <CollapsibleSection title="Standings" count={stats.length}>
+              <CollapsibleSection title="Standings" count={standingsView.length}>
+                <ListToolbar
+                  summary={statSortActive ? `Sorted by ${statSortLabel(statSortKey, statSortDir)}` : undefined}
+                  filterCount={filterCount}
+                  onFilter={() => setStatFilterOpen(true)}
+                  sortActive={statSortActive}
+                  onSort={() => setStatSortMenu(true)}
+                  chips={statChips}
+                  onClearAll={() => setStatFilters(EMPTY_STAT_FILTERS)}
+                />
                 {standingsHint ? (
                   <Text style={styles.sectionHint}>{standingsHint}</Text>
                 ) : null}
-                {stats.length > 0 ? (
+                {standingsView.length > 0 ? (
                   <StatsTable
-                    stats={stats}
+                    stats={standingsView}
                     showPlusMinus={false}
                     onPlayerPress={openPlayer}
+                    ranks={rankMap}
+                    sortKey={statSortKey}
+                    sortDir={statSortDir}
+                    onSort={onStatHeaderSort}
                   />
                 ) : (
                   <Text style={styles.sectionEmpty}>
-                    No one has {minGames}+ games yet for {yearLabel.toLowerCase()}.
+                    {filtersActive
+                      ? 'No players match these filters.'
+                      : `No one has ${minGames}+ games yet for ${yearLabel.toLowerCase()}.`}
                   </Text>
                 )}
               </CollapsibleSection>
-              {occasionalStats.length > 0 ? (
+              {occasionalView.length > 0 ? (
                 <CollapsibleSection
                   title="Occasional players"
-                  count={occasionalStats.length}
+                  count={occasionalView.length}
                   defaultOpen={false}
                 >
                   <Text style={styles.sectionHint}>
                     Under {minGames} games (5% threshold{selectedYear ? ` in ${selectedYear}` : ''})
                   </Text>
                   <StatsTable
-                    stats={occasionalStats}
+                    stats={occasionalView}
                     showPlusMinus={false}
                     onPlayerPress={openPlayer}
+                    ranks={rankMap}
+                    sortKey={statSortKey}
+                    sortDir={statSortDir}
+                    onSort={onStatHeaderSort}
                   />
                 </CollapsibleSection>
               ) : null}
               <CollapsibleSection title="Games" count={gamesTotal}>
+                <ListToolbar
+                  summary={
+                    gameSort === 'newest'
+                      ? undefined
+                      : `Sorted by ${GAME_SORT_OPTIONS.find((o) => o.key === gameSort)?.label.toLowerCase()}`
+                  }
+                  sortActive={gameSort !== 'newest'}
+                  onSort={() => setGameSortMenu(true)}
+                />
+                {loadingAllGames ? (
+                  <Text style={styles.sectionHint}>Loading every game so they sort correctly…</Text>
+                ) : null}
                 <GameList
-                  games={games}
+                  games={sortedGames}
                   canEdit={!!canEdit}
                   winLoss={selectedSport?.score_mode === 'win_loss'}
                   onEdit={openEditGame}
                   onDelete={setDeleteGame}
                 />
-                {hasMoreGames ? (
+                {hasMoreGames && gameSort === 'newest' ? (
                   <TouchableOpacity
                     style={styles.loadMore}
                     onPress={loadMoreGames}
@@ -554,6 +723,36 @@ export function LeagueScreen({ route, navigation }: Props) {
           )}
         </ScrollView>
       )}
+
+      <SortMenu
+        visible={statSortMenu}
+        title="Sort standings"
+        options={STAT_SORT_OPTIONS}
+        selected={statSortKey}
+        onSelect={(key) => {
+          setStatSortKey(key);
+          setStatSortDir(STAT_DEFAULT_DIR[key]);
+        }}
+        onClose={() => setStatSortMenu(false)}
+      />
+      <SortMenu
+        visible={gameSortMenu}
+        title="Sort games"
+        options={GAME_SORT_OPTIONS}
+        selected={gameSort}
+        onSelect={setGameSort}
+        onClose={() => setGameSortMenu(false)}
+      />
+      <StandingsFilterSheet
+        visible={statFilterOpen}
+        filters={statFilters}
+        onChange={setStatFilters}
+        onClose={() => setStatFilterOpen(false)}
+        maxGames={maxPoolGames}
+        resultCount={standingsView.length}
+        rankCutoff={minGames}
+        hasOccasional={occasionalStats.length > 0}
+      />
 
       <Modal
         visible={!!deleteGame}
