@@ -30,6 +30,9 @@ ADDABLE_COLUMNS = (
     ("google_id", "TEXT"),
     ("apple_id", "TEXT"),
     ("display_name", "TEXT"),
+    ("avatar_bytes", "BLOB"),
+    ("avatar_mime", "TEXT"),
+    ("avatar_version", "INTEGER DEFAULT 0"),
 )
 
 INDEXES = (

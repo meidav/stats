@@ -290,6 +290,22 @@ export const api = {
       token,
     }),
 
+  getMe: (token: string) =>
+    request<{ user: import('../types').User }>('/auth/me', { token }),
+
+  setAvatar: (token: string, photo: string) =>
+    request<{ user: import('../types').User }>('/auth/avatar', {
+      method: 'PUT',
+      token,
+      body: { photo },
+    }),
+
+  removeAvatar: (token: string) =>
+    request<{ user: import('../types').User }>('/auth/avatar', {
+      method: 'DELETE',
+      token,
+    }),
+
   deleteAccount: (token: string) =>
     request<{ success: boolean; message?: string }>('/auth/account', {
       method: 'DELETE',

@@ -218,6 +218,33 @@ def register_routes(api):
             pass
         return jsonify({"access_token": access_token, "user": user_payload(user)})
 
+    @api.route("/auth/me", methods=["GET"])
+    @jwt_required()
+    def api_me():
+        user = get_user_by_id(int(get_jwt_identity()))
+        if not user:
+            return jsonify({"error": "account not found"}), 404
+        return jsonify({"user": user_payload(user)})
+
+    @api.route("/auth/avatar", methods=["PUT", "DELETE"])
+    @jwt_required()
+    def api_avatar():
+        from api.user_avatar import clear_user_avatar, save_user_avatar
+
+        user_id = int(get_jwt_identity())
+        user = get_user_by_id(user_id)
+        if not user:
+            return jsonify({"error": "account not found"}), 404
+        if request.method == "DELETE":
+            clear_user_avatar(user_id)
+        else:
+            data = request.get_json(silent=True) or {}
+            try:
+                save_user_avatar(user_id, data.get("photo"))
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        return jsonify({"user": user_payload(user)})
+
     @api.route("/auth/account", methods=["DELETE"])
     @jwt_required()
     def api_delete_account():

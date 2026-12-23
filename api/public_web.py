@@ -134,6 +134,18 @@ def register_public_web(app):
             return Response(photo["bytes"], mimetype=photo.get("mime") or "image/jpeg")
         abort(404)
 
+    @app.route("/media/avatars/<int:user_id>")
+    def user_avatar_photo(user_id):
+        from api.user_avatar import get_user_avatar
+
+        found = get_user_avatar(user_id)
+        if not found:
+            abort(404)
+        data, mime = found
+        response = Response(data, mimetype=mime)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
     @app.route("/leagues")
     def public_leagues_index():
         _abort_if_arbel()

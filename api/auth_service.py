@@ -51,13 +51,20 @@ def unique_username_from_email(email):
 
 
 def user_payload(user):
-    return {
+    payload = {
         "id": user.id,
         "username": user.username,
         "email": user.email,
         "is_admin": user.is_admin,
         "display_name": getattr(user, "display_name", None),
     }
+    try:
+        from api.user_avatar import user_extras
+
+        payload.update(user_extras(user.id))
+    except Exception:
+        payload.update({"avatar_url": None, "created_at": None})
+    return payload
 
 
 def register_with_email(email, password):

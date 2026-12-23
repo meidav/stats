@@ -6,6 +6,10 @@ export type User = {
   /** Optional; filled once Apple/Google sign-in stores a real name. */
   display_name?: string | null;
   first_name?: string | null;
+  /** Profile picture URL; absent or null means show the initial. */
+  avatar_url?: string | null;
+  /** Account creation time, server format YYYY-MM-DD HH:MM:SS (UTC). */
+  created_at?: string | null;
 };
 
 export type SportTemplate = {

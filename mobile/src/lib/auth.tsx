@@ -21,6 +21,10 @@ type AuthContextValue = {
   loginWithApple: (identityToken: string, fullName?: AppleFullName | null) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
+  /** Replace the signed-in user (after a profile change) and persist it. */
+  updateUser: (next: User) => Promise<void>;
+  /** Re-fetch the user from the server; quietly ignores failures. */
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -111,6 +115,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await logout();
   }, [token, logout]);
 
+  const updateUser = useCallback(async (next: User) => {
+    setUser(next);
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(next));
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      const { user: fresh } = await api.getMe(token);
+      await updateUser(fresh);
+    } catch {
+      // Offline or older server: keep the stored user.
+    }
+  }, [token, updateUser]);
+
   const value = useMemo(
     () => ({
       token,
@@ -123,6 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loginWithApple,
       logout,
       deleteAccount,
+      updateUser,
+      refreshUser,
     }),
     [
       token,
@@ -135,6 +156,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loginWithApple,
       logout,
       deleteAccount,
+      updateUser,
+      refreshUser,
     ],
   );
 

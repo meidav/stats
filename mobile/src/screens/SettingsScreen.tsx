@@ -1,9 +1,12 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Globe, Info, Palette, Question } from 'phosphor-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Camera, Globe, Info, Palette, Question } from 'phosphor-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Linking,
   Modal,
   Pressable,
@@ -48,7 +51,9 @@ function StatTile({
 }
 
 export function SettingsScreen({ navigation }: Props) {
-  const { user, token, logout, deleteAccount } = useAuth();
+  const { user, token, logout, deleteAccount, updateUser, refreshUser } = useAuth();
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
   const [counts, setCounts] = useState<{ leagues: number; games: number; owned: number } | null>(null);
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -62,6 +67,13 @@ export function SettingsScreen({ navigation }: Props) {
   const displayName =
     user?.display_name || user?.first_name || (email ? email.split('@')[0] : 'Your account');
   const initial = (displayName.trim()[0] || '?').toUpperCase();
+  const joined = useMemo(() => {
+    const raw = user?.created_at;
+    if (!raw) return null;
+    const date = new Date(raw.replace(' ', 'T') + 'Z');
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+  }, [user?.created_at]);
 
   useEffect(() => {
     if (!token) return;
@@ -81,6 +93,70 @@ export function SettingsScreen({ navigation }: Props) {
       cancelled = true;
     };
   }, [token]);
+
+  useEffect(() => {
+    void refreshUser();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function chooseAvatar() {
+    if (!token) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setAvatarError('Allow photo access in Settings to choose a profile picture.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.4,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    if (!asset.base64) {
+      setAvatarError('Could not read that photo. Try another image.');
+      return;
+    }
+    setAvatarBusy(true);
+    setAvatarError('');
+    try {
+      const mime = asset.mimeType || 'image/jpeg';
+      const { user: next } = await api.setAvatar(token, `data:${mime};base64,${asset.base64}`);
+      await updateUser(next);
+    } catch (err) {
+      setAvatarError(err instanceof ApiError ? err.message : 'Could not save your photo');
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (!token) return;
+    setAvatarBusy(true);
+    setAvatarError('');
+    try {
+      const { user: next } = await api.removeAvatar(token);
+      await updateUser(next);
+    } catch (err) {
+      setAvatarError(err instanceof ApiError ? err.message : 'Could not remove your photo');
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  function openAvatarMenu() {
+    if (avatarBusy) return;
+    const buttons: Array<{ text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }> = [
+      { text: user?.avatar_url ? 'Choose a new photo' : 'Choose a photo', onPress: () => void chooseAvatar() },
+    ];
+    if (user?.avatar_url) {
+      buttons.push({ text: 'Remove photo', style: 'destructive', onPress: () => void removeAvatar() });
+    }
+    buttons.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert('Profile photo', undefined, buttons);
+  }
 
   function closeDelete() {
     if (deleting) return;
@@ -114,20 +190,43 @@ export function SettingsScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.hero}>
-          <LinearGradient
-            colors={[theme.colors.primary, '#A78BFA']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroAvatar}
+          <TouchableOpacity
+            onPress={openAvatarMenu}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
           >
-            <Text style={styles.heroInitial}>{initial}</Text>
-          </LinearGradient>
+            {user?.avatar_url ? (
+              <Image source={{ uri: user.avatar_url }} style={styles.heroAvatar} />
+            ) : (
+              <LinearGradient
+                colors={[theme.colors.primary, '#A78BFA']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroAvatar}
+              >
+                <Text style={styles.heroInitial}>{initial}</Text>
+              </LinearGradient>
+            )}
+            <View style={styles.cameraBadge}>
+              {avatarBusy ? (
+                <ActivityIndicator size="small" color={theme.colors.text} />
+              ) : (
+                <Camera size={15} color={theme.colors.text} weight="bold" />
+              )}
+            </View>
+          </TouchableOpacity>
+          {avatarError ? <Text style={styles.avatarError}>{avatarError}</Text> : null}
           <Text style={styles.heroName} numberOfLines={1}>{displayName}</Text>
           {email ? <Text style={styles.heroEmail} numberOfLines={1}>{email}</Text> : null}
           <View style={styles.tiles}>
             <StatTile value={counts ? String(counts.leagues) : '-'} label="Leagues" styles={styles} />
             <StatTile value={counts ? String(counts.games) : '-'} label="Games" styles={styles} />
-            <StatTile value={counts ? String(counts.owned) : '-'} label="Owned" styles={styles} />
+            {joined ? (
+              <StatTile value={joined} label="Joined" styles={styles} />
+            ) : (
+              <StatTile value={counts ? String(counts.owned) : '-'} label="Owned" styles={styles} />
+            )}
           </View>
         </View>
 
@@ -313,6 +412,20 @@ function makeStyles(theme: ReturnType<typeof useTheme>['theme']) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    cameraBadge: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.surface,
+      borderWidth: 2,
+      borderColor: colors.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarError: { marginTop: 8, fontSize: 13, color: colors.danger ?? '#E5484D', textAlign: 'center' },
     heroInitial: { fontSize: 44, fontWeight: '800', color: '#10151F' },
     heroName: { marginTop: 14, fontSize: 24, fontWeight: '800', color: colors.text },
     heroEmail: { marginTop: 4, fontSize: 14, color: colors.textMuted },
