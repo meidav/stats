@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Globe, Info, Palette, Question } from 'phosphor-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -22,7 +22,7 @@ import { SettingsGroup, SettingsRow } from '../components/SettingsList';
 import { SignOut, Warning } from '../components/icons';
 import { APP_DOMAIN, APP_URL, SUPPORT_EMAIL, SUPPORT_MAILTO } from '../constants/brand';
 import { spacing } from '../constants/theme';
-import { ApiError } from '../lib/api';
+import { ApiError, api } from '../lib/api';
 import { appVersionLabel } from '../lib/appVersion';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
@@ -30,8 +30,26 @@ import type { SettingsStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'SettingsHome'>;
 
+function StatTile({
+  value,
+  label,
+  styles,
+}: {
+  value: string;
+  label: string;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <View style={styles.tile}>
+      <Text style={styles.tileValue}>{value}</Text>
+      <Text style={styles.tileLabel}>{label}</Text>
+    </View>
+  );
+}
+
 export function SettingsScreen({ navigation }: Props) {
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, token, logout, deleteAccount } = useAuth();
+  const [counts, setCounts] = useState<{ leagues: number; games: number; owned: number } | null>(null);
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const headerInset = useHeaderContentInset();
@@ -44,6 +62,25 @@ export function SettingsScreen({ navigation }: Props) {
   const displayName =
     user?.display_name || user?.first_name || (email ? email.split('@')[0] : 'Your account');
   const initial = (displayName.trim()[0] || '?').toUpperCase();
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    api
+      .getMyLeagues(token)
+      .then(({ leagues }) => {
+        if (cancelled) return;
+        setCounts({
+          leagues: leagues.length,
+          games: leagues.reduce((sum, l) => sum + (l.game_count ?? 0), 0),
+          owned: leagues.filter((l) => l.role === 'owner').length,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   function closeDelete() {
     if (deleting) return;
@@ -76,15 +113,21 @@ export function SettingsScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingTop: headerInset + spacing.sm }]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
-          <View style={styles.profileText}>
-            <Text style={styles.profileName} numberOfLines={1}>{displayName}</Text>
-            {email ? (
-              <Text style={styles.profileEmail} numberOfLines={1}>{email}</Text>
-            ) : null}
+        <View style={styles.hero}>
+          <LinearGradient
+            colors={[theme.colors.primary, '#A78BFA']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroAvatar}
+          >
+            <Text style={styles.heroInitial}>{initial}</Text>
+          </LinearGradient>
+          <Text style={styles.heroName} numberOfLines={1}>{displayName}</Text>
+          {email ? <Text style={styles.heroEmail} numberOfLines={1}>{email}</Text> : null}
+          <View style={styles.tiles}>
+            <StatTile value={counts ? String(counts.leagues) : '-'} label="Leagues" styles={styles} />
+            <StatTile value={counts ? String(counts.games) : '-'} label="Games" styles={styles} />
+            <StatTile value={counts ? String(counts.owned) : '-'} label="Owned" styles={styles} />
           </View>
         </View>
 
@@ -262,28 +305,29 @@ function makeStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingBottom: 120,
       gap: spacing.sm,
     },
-    profileCard: {
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: cardBorder,
-      backgroundColor: cardBg,
-      padding: spacing.md,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-    },
-    avatar: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: colors.primary,
+    hero: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.xs },
+    heroAvatar: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: { fontSize: 24, fontWeight: '800', color: '#FFFFFF' },
-    profileText: { flex: 1, gap: 3 },
-    profileName: { fontSize: 17, fontWeight: '800', color: colors.text },
-    profileEmail: { fontSize: 13, color: colors.textMuted },
+    heroInitial: { fontSize: 44, fontWeight: '800', color: '#10151F' },
+    heroName: { marginTop: 14, fontSize: 24, fontWeight: '800', color: colors.text },
+    heroEmail: { marginTop: 4, fontSize: 14, color: colors.textMuted },
+    tiles: { flexDirection: 'row', gap: 10, marginTop: spacing.md, alignSelf: 'stretch' },
+    tile: {
+      flex: 1,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: cardBorder,
+      backgroundColor: cardBg,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    tileValue: { fontSize: 22, fontWeight: '800', color: colors.text },
+    tileLabel: { marginTop: 2, fontSize: 13, fontWeight: '600', color: colors.textMuted },
     groupGap: { marginTop: spacing.md + 6 },
     signOutCard: {
       minHeight: 54,
