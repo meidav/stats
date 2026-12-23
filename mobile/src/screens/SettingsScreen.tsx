@@ -1,4 +1,6 @@
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Globe, Info, Palette, Question } from 'phosphor-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,17 +18,21 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { ScreenHeader, useHeaderContentInset } from '../components/ScreenHeader';
 import { ScreenScaffold } from '../components/ScreenScaffold';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { SettingsGroup, SettingsRow } from '../components/SettingsList';
 import { SignOut, Warning } from '../components/icons';
 import { APP_DOMAIN, APP_URL, SUPPORT_EMAIL, SUPPORT_MAILTO } from '../constants/brand';
-import { spacing, type ThemeId } from '../constants/theme';
+import { spacing } from '../constants/theme';
 import { ApiError } from '../lib/api';
 import { appVersionLabel } from '../lib/appVersion';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
+import type { SettingsStackParamList } from '../navigation/types';
 
-export function SettingsScreen() {
+type Props = NativeStackScreenProps<SettingsStackParamList, 'SettingsHome'>;
+
+export function SettingsScreen({ navigation }: Props) {
   const { user, logout, deleteAccount } = useAuth();
-  const { theme, themeId, setThemeId, themes } = useTheme();
+  const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const headerInset = useHeaderContentInset();
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -35,6 +41,9 @@ export function SettingsScreen() {
   const [deleteError, setDeleteError] = useState('');
 
   const email = user?.email || user?.username || '';
+  const displayName =
+    user?.display_name || user?.first_name || (email ? email.split('@')[0] : 'Your account');
+  const initial = (displayName.trim()[0] || '?').toUpperCase();
 
   function closeDelete() {
     if (deleting) return;
@@ -67,75 +76,75 @@ export function SettingsScreen() {
         contentContainerStyle={[styles.content, { paddingTop: headerInset + spacing.sm }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={[styles.section, styles.sectionFirst]}>Appearance</Text>
-        <Text style={styles.hint}>Pick a look. Saved on this device.</Text>
-        <View style={styles.themeGrid}>
-          {themes.map((item) => {
-            const selected = item.id === themeId;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={[styles.themeCard, selected && styles.themeCardOn]}
-                onPress={() => setThemeId(item.id as ThemeId)}
-                activeOpacity={0.88}
-              >
-                <LinearGradient
-                  colors={
-                    item.isDark
-                      ? [item.gradients.screen[0], item.colors.surface, item.colors.primary]
-                      : [...item.gradients.screen]
-                  }
-                  locations={item.isDark ? [0, 0.42, 1] : [...item.gradients.screenLocations]}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={[
-                    styles.themeSwatch,
-                    {
-                      borderColor: item.isDark
-                        ? 'rgba(255,255,255,0.38)'
-                        : 'rgba(15,23,42,0.12)',
-                    },
-                  ]}
-                />
-                <Text style={styles.themeLabel}>{item.label}</Text>
-                <Text style={styles.themeSummary}>{item.summary}</Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.profileCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </View>
+          <View style={styles.profileText}>
+            <Text style={styles.profileName} numberOfLines={1}>{displayName}</Text>
+            {email ? (
+              <Text style={styles.profileEmail} numberOfLines={1}>{email}</Text>
+            ) : null}
+          </View>
         </View>
 
-        <Text style={styles.section}>Account</Text>
-        <View style={styles.accountCard}>
-          <Text style={styles.accountLabel}>Signed in as</Text>
-          <Text style={styles.accountEmail} numberOfLines={2}>{email || 'your account'}</Text>
-        </View>
-        <View style={styles.actions}>
-          <SecondaryButton label="Sign out" onPress={() => setSignOutOpen(true)} />
-          <SecondaryButton
-            label="Delete account"
-            onPress={() => setDeleteStep(1)}
-            style={styles.deleteButton}
+        <SettingsGroup title="Preferences">
+          <SettingsRow
+            label="Appearance"
+            Icon={Palette}
+            tint="#7C3AED"
+            value={theme.label}
+            onPress={() => navigation.navigate('Appearance')}
           />
+        </SettingsGroup>
+
+        <SettingsGroup title="Support">
+          <SettingsRow
+            label="Help and feedback"
+            Icon={Question}
+            tint="#2563EB"
+            value={SUPPORT_EMAIL}
+            onPress={() => Linking.openURL(SUPPORT_MAILTO)}
+          />
+          <SettingsRow
+            label="Website"
+            Icon={Globe}
+            tint="#0F766E"
+            value={APP_DOMAIN}
+            onPress={() => Linking.openURL(APP_URL)}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title="About">
+          <SettingsRow
+            label="About and updates"
+            Icon={Info}
+            tint="#475569"
+            value={appVersionLabel().replace('Version ', '')}
+            onPress={() => navigation.navigate('About')}
+          />
+        </SettingsGroup>
+
+        <View style={styles.groupGap}>
+          <TouchableOpacity
+            style={styles.signOutCard}
+            onPress={() => setSignOutOpen(true)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+          >
+            <SignOut size={18} color={theme.colors.text} weight="bold" />
+            <Text style={styles.signOutText}>Sign out</Text>
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.metaBlock}>
-          <TouchableOpacity
-            onPress={() => Linking.openURL(SUPPORT_MAILTO)}
-            accessibilityRole="link"
-            hitSlop={8}
-          >
-            <Text style={styles.metaLink}>{SUPPORT_EMAIL}</Text>
-          </TouchableOpacity>
-          <Text style={styles.metaDot}>·</Text>
-          <TouchableOpacity
-            onPress={() => Linking.openURL(APP_URL)}
-            accessibilityRole="link"
-            hitSlop={8}
-          >
-            <Text style={styles.metaLink}>{APP_DOMAIN}</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.version}>{appVersionLabel()}</Text>
+        <TouchableOpacity
+          style={styles.deleteLink}
+          onPress={() => setDeleteStep(1)}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={styles.deleteLinkText}>Delete account</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <Modal visible={signOutOpen} transparent animationType="fade" onRequestClose={() => setSignOutOpen(false)}>
@@ -253,107 +262,48 @@ function makeStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingBottom: 120,
       gap: spacing.sm,
     },
-    section: {
-      marginTop: spacing.md,
-      fontSize: 18,
-      fontWeight: '800',
-      color: colors.text,
-    },
-    sectionFirst: {
-      marginTop: 2,
-    },
-    hint: {
-      color: colors.textMuted,
-      marginBottom: spacing.sm,
-    },
-    themeGrid: {
-      gap: spacing.sm,
-    },
-    themeCard: {
-      borderRadius: 16,
+    profileCard: {
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: cardBorder,
       backgroundColor: cardBg,
       padding: spacing.md,
-      gap: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
     },
-    themeCardOn: {
-      borderColor: colors.primary,
-      borderWidth: 2,
-      backgroundColor: theme.isDark
-        ? `${colors.primary}22`
-        : 'rgba(255, 255, 255, 0.48)',
+    avatar: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    themeSwatch: {
-      height: 44,
-      borderRadius: 12,
-      marginBottom: 4,
-      borderWidth: 1,
-      overflow: 'hidden',
-    },
-    accountCard: {
-      borderRadius: 14,
+    avatarText: { fontSize: 24, fontWeight: '800', color: '#FFFFFF' },
+    profileText: { flex: 1, gap: 3 },
+    profileName: { fontSize: 17, fontWeight: '800', color: colors.text },
+    profileEmail: { fontSize: 13, color: colors.textMuted },
+    groupGap: { marginTop: spacing.md + 6 },
+    signOutCard: {
+      minHeight: 54,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: cardBorder,
       backgroundColor: cardBg,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      marginBottom: spacing.sm,
-      gap: 4,
-    },
-    accountLabel: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      letterSpacing: 0.4,
-    },
-    accountEmail: {
-      color: colors.text,
-      fontSize: 16,
-      fontWeight: '700',
-    },
-    themeLabel: {
-      fontWeight: '800',
-      color: colors.text,
-      fontSize: 16,
-    },
-    themeSummary: {
-      color: colors.textMuted,
-      fontSize: 13,
-    },
-    actions: {
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    deleteButton: {
-      backgroundColor: 'rgba(220, 38, 38, 0.18)',
-    },
-    metaBlock: {
-      marginTop: spacing.lg,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      flexWrap: 'wrap',
-      gap: 6,
+      gap: 10,
     },
-    metaLink: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: colors.primaryDark,
+    signOutText: { fontSize: 15, fontWeight: '800', color: colors.text },
+    deleteLink: {
+      marginTop: spacing.sm,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    metaDot: {
-      fontSize: 13,
-      color: colors.textMuted,
-    },
-    version: {
-      textAlign: 'center',
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '600',
-      marginTop: spacing.xs,
-      marginBottom: spacing.xl,
-    },
+    deleteLinkText: { fontSize: 13, fontWeight: '700', color: colors.danger },
     scrim: {
       flex: 1,
       backgroundColor: colors.scrim,

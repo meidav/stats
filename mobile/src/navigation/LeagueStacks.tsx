@@ -8,7 +8,14 @@ import { EditPlayerScreen } from '../screens/EditPlayerScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LeagueScreen } from '../screens/LeagueScreen';
 import { PlayerProfileScreen } from '../screens/PlayerProfileScreen';
-import type { DiscoverStackParamList, HomeStackParamList } from './types';
+import { AboutScreen } from '../screens/AboutScreen';
+import { AppearanceScreen } from '../screens/AppearanceScreen';
+import { SettingsScreen } from '../screens/SettingsScreen';
+import type {
+  DiscoverStackParamList,
+  HomeStackParamList,
+  SettingsStackParamList,
+} from './types';
 
 const screenOptions = {
   headerShown: false,
@@ -18,6 +25,7 @@ const screenOptions = {
 
 const HomeStackNav = createNativeStackNavigator<HomeStackParamList>();
 const DiscoverStackNav = createNativeStackNavigator<DiscoverStackParamList>();
+const SettingsStackNav = createNativeStackNavigator<SettingsStackParamList>();
 
 export function HomeStack() {
   return (
@@ -45,5 +53,15 @@ export function DiscoverStack() {
       <DiscoverStackNav.Screen name="EditLeague" component={EditLeagueScreen} />
       <DiscoverStackNav.Screen name="EditPlayer" component={EditPlayerScreen} />
     </DiscoverStackNav.Navigator>
+  );
+}
+
+export function SettingsStack() {
+  return (
+    <SettingsStackNav.Navigator initialRouteName="SettingsHome" screenOptions={screenOptions}>
+      <SettingsStackNav.Screen name="SettingsHome" component={SettingsScreen} />
+      <SettingsStackNav.Screen name="Appearance" component={AppearanceScreen} />
+      <SettingsStackNav.Screen name="About" component={AboutScreen} />
+    </SettingsStackNav.Navigator>
   );
 }

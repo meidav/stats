@@ -63,11 +63,17 @@ export type DiscoverStackParamList = {
 /** Screens that live inside either Home or Discover nested stacks. */
 export type LeagueStackParamList = HomeStackParamList & DiscoverStackParamList;
 
+export type SettingsStackParamList = {
+  SettingsHome: undefined;
+  Appearance: undefined;
+  About: undefined;
+};
+
 export type MainTabParamList = {
   Home: NavigatorScreenParams<HomeStackParamList> | undefined;
   DiscoverLeagues: NavigatorScreenParams<DiscoverStackParamList> | undefined;
   CreateLeague: undefined;
-  Settings: undefined;
+  Settings: NavigatorScreenParams<SettingsStackParamList> | undefined;
 };
 
 export type RootStackParamList = {
