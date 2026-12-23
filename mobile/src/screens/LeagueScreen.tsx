@@ -391,6 +391,13 @@ export function LeagueScreen({ route, navigation }: Props) {
     stats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
     return map;
   }, [stats]);
+  // Occasional players get no server rank, so number them within their own list.
+  const occasionalRankMap = useMemo(() => {
+    const ranks = competitionRanks(occasionalStats, 'standings');
+    const map = new Map<string, number | null>();
+    occasionalStats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
+    return map;
+  }, [occasionalStats]);
   const rankOf = useCallback(
     (row: { player: string }) => rankMap.get(row.player) ?? null,
     [rankMap],
@@ -407,8 +414,13 @@ export function LeagueScreen({ route, navigation }: Props) {
     () =>
       statFilters.includeOccasional
         ? []
-        : sortStats(filterStats(occasionalStats, statFilters), statSortKey, statSortDir, rankOf),
-    [occasionalStats, statFilters, statSortKey, statSortDir, rankOf],
+        : sortStats(
+            filterStats(occasionalStats, statFilters),
+            statSortKey,
+            statSortDir,
+            (row) => occasionalRankMap.get(row.player) ?? null,
+          ),
+    [occasionalStats, statFilters, statSortKey, statSortDir, occasionalRankMap],
   );
   const maxPoolGames = useMemo(
     () => Math.max(1, ...[...stats, ...occasionalStats].map((row) => row.games)),
@@ -674,7 +686,20 @@ export function LeagueScreen({ route, navigation }: Props) {
                   title="Occasional players"
                   count={occasionalView.length}
                   defaultOpen={false}
+                  headerRight={
+                    <ToolbarButtons
+                      filterCount={filterCount}
+                      onFilter={() => setStatFilterOpen(true)}
+                      sortActive={statSortActive}
+                      onSort={() => setStatSortMenu(true)}
+                    />
+                  }
                 >
+                  <ToolbarSummary
+                    summary={statSortActive ? `Sorted by ${statSortLabel(statSortKey, statSortDir)}` : undefined}
+                    chips={statChips}
+                    onClearAll={() => setStatFilters(EMPTY_STAT_FILTERS)}
+                  />
                   <Text style={styles.sectionHint}>
                     Under {minGames} games (5% threshold{selectedYear ? ` in ${selectedYear}` : ''})
                   </Text>
@@ -682,7 +707,7 @@ export function LeagueScreen({ route, navigation }: Props) {
                     stats={occasionalView}
                     showPlusMinus={false}
                     onPlayerPress={openPlayer}
-                    ranks={rankMap}
+                    ranks={occasionalRankMap}
                     sortKey={statSortKey}
                     sortDir={statSortDir}
                     onSort={onStatHeaderSort}
