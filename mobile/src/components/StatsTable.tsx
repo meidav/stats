@@ -225,7 +225,7 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
       backgroundColor: theme.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(37, 99, 235, 0.06)',
     },
     headerTap: {
-      minHeight: 32,
+      minHeight: 28,
       justifyContent: 'center',
     },
     th: {

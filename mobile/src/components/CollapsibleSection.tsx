@@ -17,6 +17,8 @@ type Props = {
   title: string;
   count?: number;
   defaultOpen?: boolean;
+  /** Small controls (sort, filter) shown in the header while the section is open. */
+  headerRight?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -24,6 +26,7 @@ export function CollapsibleSection({
   title,
   count,
   defaultOpen = true,
+  headerRight,
   children,
 }: Props) {
   const theme = useThemeTokens();
@@ -102,6 +105,7 @@ export function CollapsibleSection({
               </Text>
             </View>
           ) : null}
+          {open && headerRight ? <View style={styles.headerRight}>{headerRight}</View> : null}
           {open ? (
             <CaretUp size={16} color={theme.colors.textMuted} weight="bold" />
           ) : (
@@ -188,6 +192,11 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
     badgeTextCollapsed: {
       color: theme.id === 'classic' ? '#121820' : '#fff',
       fontSize: 13,
+    },
+    headerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
     body: {
       overflow: 'hidden',

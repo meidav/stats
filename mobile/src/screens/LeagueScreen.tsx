@@ -18,7 +18,7 @@ import { YearFilterRow } from '../components/YearFilterRow';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { GameList } from '../components/GameList';
-import { ListToolbar, SortMenu, type ToolbarChip } from '../components/ListToolbar';
+import { SortMenu, ToolbarButtons, ToolbarSummary, type ToolbarChip } from '../components/ListToolbar';
 import { StandingsFilterSheet } from '../components/StandingsFilterSheet';
 import { GlassCard } from '../components/GlassCard';
 import { GlassHeaderButton, ScreenHeader, useHeaderContentInset } from '../components/ScreenHeader';
@@ -631,13 +631,20 @@ export function LeagueScreen({ route, navigation }: Props) {
                   <StatsTable stats={todayStats} onPlayerPress={openPlayer} />
                 </CollapsibleSection>
               ) : null}
-              <CollapsibleSection title="Standings" count={standingsView.length}>
-                <ListToolbar
+              <CollapsibleSection
+                title="Standings"
+                count={standingsView.length}
+                headerRight={
+                  <ToolbarButtons
+                    filterCount={filterCount}
+                    onFilter={() => setStatFilterOpen(true)}
+                    sortActive={statSortActive}
+                    onSort={() => setStatSortMenu(true)}
+                  />
+                }
+              >
+                <ToolbarSummary
                   summary={statSortActive ? `Sorted by ${statSortLabel(statSortKey, statSortDir)}` : undefined}
-                  filterCount={filterCount}
-                  onFilter={() => setStatFilterOpen(true)}
-                  sortActive={statSortActive}
-                  onSort={() => setStatSortMenu(true)}
                   chips={statChips}
                   onClearAll={() => setStatFilters(EMPTY_STAT_FILTERS)}
                 />
@@ -682,15 +689,22 @@ export function LeagueScreen({ route, navigation }: Props) {
                   />
                 </CollapsibleSection>
               ) : null}
-              <CollapsibleSection title="Games" count={gamesTotal}>
-                <ListToolbar
+              <CollapsibleSection
+                title="Games"
+                count={gamesTotal}
+                headerRight={
+                  <ToolbarButtons
+                    sortActive={gameSort !== 'newest'}
+                    onSort={() => setGameSortMenu(true)}
+                  />
+                }
+              >
+                <ToolbarSummary
                   summary={
                     gameSort === 'newest'
                       ? undefined
                       : `Sorted by ${GAME_SORT_OPTIONS.find((o) => o.key === gameSort)?.label.toLowerCase()}`
                   }
-                  sortActive={gameSort !== 'newest'}
-                  onSort={() => setGameSortMenu(true)}
                 />
                 {loadingAllGames ? (
                   <Text style={styles.sectionHint}>Loading every game so they sort correctly…</Text>
