@@ -44,7 +44,9 @@ function StatTile({
 }) {
   return (
     <View style={styles.tile}>
-      <Text style={styles.tileValue}>{value}</Text>
+      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {value}
+      </Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );
@@ -72,7 +74,8 @@ export function SettingsScreen({ navigation }: Props) {
     if (!raw) return null;
     const date = new Date(raw.replace(' ', 'T') + 'Z');
     if (Number.isNaN(date.getTime())) return null;
-    return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    const month = date.toLocaleDateString(undefined, { month: 'short' });
+    return `${month} '${String(date.getFullYear()).slice(-2)}`;
   }, [user?.created_at]);
 
   useEffect(() => {
@@ -439,7 +442,7 @@ function makeStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingVertical: 14,
       alignItems: 'center',
     },
-    tileValue: { fontSize: 22, fontWeight: '800', color: colors.text },
+    tileValue: { fontSize: 22, fontWeight: '800', color: colors.text, alignSelf: 'stretch', textAlign: 'center', paddingHorizontal: 8 },
     tileLabel: { marginTop: 2, fontSize: 13, fontWeight: '600', color: colors.textMuted },
     groupGap: { marginTop: spacing.md + 6 },
     signOutCard: {
