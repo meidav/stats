@@ -19,6 +19,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { GameList } from '../components/GameList';
 import { SortMenu, ToolbarButtons, ToolbarSummary, type ToolbarChip } from '../components/ListToolbar';
+import { GamesFilterSheet } from '../components/GamesFilterSheet';
 import { StandingsFilterSheet } from '../components/StandingsFilterSheet';
 import { GlassCard } from '../components/GlassCard';
 import { GlassHeaderButton, ScreenHeader, useHeaderContentInset } from '../components/ScreenHeader';
@@ -34,15 +35,20 @@ import { ApiError, api } from '../lib/api';
 import { upsertCachedLeague } from '../lib/leagueCache';
 import { shareLeague } from '../lib/leagueLinks';
 import {
+  EMPTY_GAME_FILTERS,
   EMPTY_STAT_FILTERS,
   GAME_SORT_OPTIONS,
   STAT_DEFAULT_DIR,
   STAT_SORT_OPTIONS,
+  activeGameFilterCount,
   activeStatFilterCount,
+  dateRangeLabel,
+  filterGames,
   filterStats,
   sortGames,
   sortStats,
   statSortLabel,
+  type GameFilters,
   type GameSort,
   type SortDir,
   type StatFilters,
@@ -92,6 +98,8 @@ export function LeagueScreen({ route, navigation }: Props) {
   const [statFilterOpen, setStatFilterOpen] = useState(false);
   const [gameSort, setGameSort] = useState<GameSort>('newest');
   const [gameSortMenu, setGameSortMenu] = useState(false);
+  const [gameFilters, setGameFilters] = useState<GameFilters>(EMPTY_GAME_FILTERS);
+  const [gameFilterOpen, setGameFilterOpen] = useState(false);
   const [loadingAllGames, setLoadingAllGames] = useState(false);
   const selectedIdRef = useRef<number | null>(null);
   const selectedYearRef = useRef<string | null>(selectedYear);
@@ -265,6 +273,7 @@ export function LeagueScreen({ route, navigation }: Props) {
   async function selectSport(sport: Sport) {
     selectedIdRef.current = sport.id;
     setSelectedSport(sport);
+    setGameFilters(EMPTY_GAME_FILTERS);
     const year = String(new Date().getFullYear());
     setSelectedYear(year);
     setLoading(true);
@@ -469,11 +478,62 @@ export function LeagueScreen({ route, navigation }: Props) {
     });
   }
 
-  const sortedGames = useMemo(() => sortGames(games, gameSort), [games, gameSort]);
+  const gameFilterCount = activeGameFilterCount(gameFilters);
+  const needsAllGames = gameSort !== 'newest' || gameFilterCount > 0;
+  const gamesComplete = !hasMoreGames;
+  const filteredGames = useMemo(() => filterGames(games, gameFilters), [games, gameFilters]);
+  const sortedGames = useMemo(() => sortGames(filteredGames, gameSort), [filteredGames, gameSort]);
+  const gamePlayers = useMemo(() => {
+    const names = new Set<string>();
+    stats.forEach((row) => names.add(row.player));
+    occasionalStats.forEach((row) => names.add(row.player));
+    games.forEach((g) => {
+      g.winners.forEach((n) => names.add(n));
+      g.losers.forEach((n) => names.add(n));
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [stats, occasionalStats, games]);
+  const gameChips: ToolbarChip[] = [];
+  if (gameFilters.player) {
+    gameChips.push({
+      key: 'player',
+      label: `Player: ${gameFilters.player}`,
+      onRemove: () =>
+        setGameFilters({ ...gameFilters, player: null, result: 'any', other: null, relation: 'either' }),
+    });
+    if (gameFilters.result !== 'any') {
+      gameChips.push({
+        key: 'result',
+        label: gameFilters.result === 'won' ? 'Won' : 'Lost',
+        onRemove: () => setGameFilters({ ...gameFilters, result: 'any' }),
+      });
+    }
+  }
+  if (gameFilters.other) {
+    const rel =
+      gameFilters.player && gameFilters.relation === 'with'
+        ? 'With'
+        : gameFilters.player && gameFilters.relation === 'against'
+          ? 'Against'
+          : 'Includes';
+    gameChips.push({
+      key: 'other',
+      label: `${rel} ${gameFilters.other}`,
+      onRemove: () => setGameFilters({ ...gameFilters, other: null, relation: 'either' }),
+    });
+  }
+  if (gameFilters.from || gameFilters.to) {
+    gameChips.push({
+      key: 'dates',
+      label: dateRangeLabel(gameFilters.from, gameFilters.to),
+      onRemove: () => setGameFilters({ ...gameFilters, from: null, to: null }),
+    });
+  }
 
-  // Games load 50 at a time, so any order but newest needs the whole year first.
+
+  // Games load 50 at a time, so any order but newest, or any filter, needs the whole year first.
   useEffect(() => {
-    if (gameSort === 'newest' || !hasMoreGames || !selectedSport) return;
+    if (!needsAllGames || !hasMoreGames || !selectedSport) return;
     let cancelled = false;
     (async () => {
       setLoadingAllGames(true);
@@ -506,7 +566,7 @@ export function LeagueScreen({ route, navigation }: Props) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameSort, hasMoreGames, selectedSport, selectedYear, token]);
+  }, [needsAllGames, hasMoreGames, selectedSport, selectedYear, token]);
 
   const allTimeGames = years.reduce((sum, item) => sum + item.games, 0) || totalGames;
   const yearLabel = selectedYear ?? 'All time';
@@ -716,9 +776,11 @@ export function LeagueScreen({ route, navigation }: Props) {
               ) : null}
               <CollapsibleSection
                 title="Games"
-                count={gamesTotal}
+                count={gameFilterCount > 0 && gamesComplete ? sortedGames.length : gamesTotal}
                 headerRight={
                   <ToolbarButtons
+                    filterCount={gameFilterCount}
+                    onFilter={() => setGameFilterOpen(true)}
                     sortActive={gameSort !== 'newest'}
                     onSort={() => setGameSortMenu(true)}
                   />
@@ -730,10 +792,15 @@ export function LeagueScreen({ route, navigation }: Props) {
                       ? undefined
                       : `Sorted by ${GAME_SORT_OPTIONS.find((o) => o.key === gameSort)?.label.toLowerCase()}`
                   }
+                  chips={gameChips}
+                  onClearAll={() => setGameFilters(EMPTY_GAME_FILTERS)}
                 />
                 {loadingAllGames ? (
-                  <Text style={styles.sectionHint}>Loading every game so they sort correctly…</Text>
+                  <Text style={styles.sectionHint}>Loading every game so filters and sorting are complete…</Text>
                 ) : null}
+                {gameFilterCount > 0 && gamesComplete && sortedGames.length === 0 ? (
+                  <Text style={styles.sectionEmpty}>No games match these filters.</Text>
+                ) : (
                 <GameList
                   games={sortedGames}
                   canEdit={!!canEdit}
@@ -741,7 +808,8 @@ export function LeagueScreen({ route, navigation }: Props) {
                   onEdit={openEditGame}
                   onDelete={setDeleteGame}
                 />
-                {hasMoreGames && gameSort === 'newest' ? (
+                )}
+                {hasMoreGames && !needsAllGames ? (
                   <TouchableOpacity
                     style={styles.loadMore}
                     onPress={loadMoreGames}
@@ -781,6 +849,14 @@ export function LeagueScreen({ route, navigation }: Props) {
         selected={gameSort}
         onSelect={setGameSort}
         onClose={() => setGameSortMenu(false)}
+      />
+      <GamesFilterSheet
+        visible={gameFilterOpen}
+        filters={gameFilters}
+        onChange={setGameFilters}
+        onClose={() => setGameFilterOpen(false)}
+        players={gamePlayers}
+        resultCount={gamesComplete ? sortedGames.length : null}
       />
       <StandingsFilterSheet
         visible={statFilterOpen}

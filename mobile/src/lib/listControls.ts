@@ -152,3 +152,131 @@ export function sortGames(games: Game[], sort: GameSort): Game[] {
   }
   return out;
 }
+
+/* --------------------------------------------------------- Game filters */
+
+export type GameResult = 'any' | 'won' | 'lost';
+export type GameRelation = 'either' | 'with' | 'against';
+
+export type GameFilters = {
+  player: string | null;
+  /** Only meaningful with a player picked. */
+  result: GameResult;
+  /** A second player, combined with `relation` when a player is picked. */
+  other: string | null;
+  relation: GameRelation;
+  /** Local dates as YYYY-MM-DD, inclusive. */
+  from: string | null;
+  to: string | null;
+};
+
+export const EMPTY_GAME_FILTERS: GameFilters = {
+  player: null,
+  result: 'any',
+  other: null,
+  relation: 'either',
+  from: null,
+  to: null,
+};
+
+export function activeGameFilterCount(f: GameFilters): number {
+  return (
+    (f.player ? 1 : 0) +
+    (f.player && f.result !== 'any' ? 1 : 0) +
+    (f.other ? 1 : 0) +
+    (f.from || f.to ? 1 : 0)
+  );
+}
+
+export function filterGames(games: Game[], f: GameFilters): Game[] {
+  if (activeGameFilterCount(f) === 0) return games;
+  return games.filter((game) => {
+    const day = (game.game_date || '').slice(0, 10);
+    if (f.from && day < f.from) return false;
+    if (f.to && day > f.to) return false;
+
+    const player = f.player;
+    const other = f.other;
+    if (player) {
+      const pWin = game.winners.includes(player);
+      const pLose = game.losers.includes(player);
+      if (!pWin && !pLose) return false;
+      if (f.result === 'won' && !pWin) return false;
+      if (f.result === 'lost' && !pLose) return false;
+      if (other) {
+        const qWin = game.winners.includes(other);
+        const qLose = game.losers.includes(other);
+        if (f.relation === 'with' && !((pWin && qWin) || (pLose && qLose))) return false;
+        if (f.relation === 'against' && !((pWin && qLose) || (pLose && qWin))) return false;
+        if (f.relation === 'either' && !(qWin || qLose)) return false;
+      }
+    } else if (other) {
+      if (!game.winners.includes(other) && !game.losers.includes(other)) return false;
+    }
+    return true;
+  });
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+export function toDateString(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+export function fromDateString(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function shortDate(s: string): string {
+  return fromDateString(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function dateRangeLabel(from: string | null, to: string | null): string {
+  if (from && to) return `${shortDate(from)} to ${shortDate(to)}`;
+  if (from) return `From ${shortDate(from)}`;
+  if (to) return `Until ${shortDate(to)}`;
+  return '';
+}
+
+export type QuickRange = { label: string; range: () => { from: string; to: string } };
+
+export const QUICK_RANGES: QuickRange[] = [
+  {
+    label: 'This month',
+    range: () => {
+      const now = new Date();
+      return {
+        from: toDateString(new Date(now.getFullYear(), now.getMonth(), 1)),
+        to: toDateString(now),
+      };
+    },
+  },
+  {
+    label: 'Last 30 days',
+    range: () => {
+      const now = new Date();
+      const from = new Date(now);
+      from.setDate(from.getDate() - 30);
+      return { from: toDateString(from), to: toDateString(now) };
+    },
+  },
+  {
+    label: 'Last 90 days',
+    range: () => {
+      const now = new Date();
+      const from = new Date(now);
+      from.setDate(from.getDate() - 90);
+      return { from: toDateString(from), to: toDateString(now) };
+    },
+  },
+  {
+    label: 'This year',
+    range: () => {
+      const now = new Date();
+      return { from: `${now.getFullYear()}-01-01`, to: toDateString(now) };
+    },
+  },
+];
