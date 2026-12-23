@@ -1,4 +1,5 @@
 import type { Game, PlayerStat } from '../types';
+import { competitionRanks } from './ranks';
 
 export type SortDir = 'asc' | 'desc';
 
@@ -36,6 +37,9 @@ export type StatFilters = {
   minGames: number;
   winningOnly: boolean;
   includeOccasional: boolean;
+  /** Local dates as YYYY-MM-DD, inclusive. Recomputes standings from the games in range. */
+  from: string | null;
+  to: string | null;
 };
 
 export const EMPTY_STAT_FILTERS: StatFilters = {
@@ -43,6 +47,8 @@ export const EMPTY_STAT_FILTERS: StatFilters = {
   minGames: 0,
   winningOnly: false,
   includeOccasional: false,
+  from: null,
+  to: null,
 };
 
 export function activeStatFilterCount(f: StatFilters): number {
@@ -50,7 +56,8 @@ export function activeStatFilterCount(f: StatFilters): number {
     (f.query.trim() ? 1 : 0) +
     (f.minGames > 0 ? 1 : 0) +
     (f.winningOnly ? 1 : 0) +
-    (f.includeOccasional ? 1 : 0)
+    (f.includeOccasional ? 1 : 0) +
+    (f.from || f.to ? 1 : 0)
   );
 }
 
@@ -280,3 +287,79 @@ export const QUICK_RANGES: QuickRange[] = [
     },
   },
 ];
+
+
+/* ----------------------------------------------- Standings for a date range */
+
+/** Same rule the server uses: 5% of the games in view, at least 1. */
+export function minGamesForStandings(totalGames: number): number {
+  if (totalGames <= 0) return 1;
+  return Math.max(1, Math.floor(totalGames * 0.05));
+}
+
+export function gamesInRange(games: Game[], from: string | null, to: string | null): Game[] {
+  if (!from && !to) return games;
+  return games.filter((game) => {
+    const day = (game.game_date || '').slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  });
+}
+
+export type RangeStats = {
+  minGames: number;
+  totalGames: number;
+  stats: PlayerStat[];
+  occasional: PlayerStat[];
+};
+
+/** Port of the server's standings maths so a date range can be ranked on the phone. */
+export function computeStatsFromGames(games: Game[]): RangeStats {
+  const totals = new Map<string, { wins: number; losses: number; plus: number }>();
+  const bump = (name: string) => {
+    let t = totals.get(name);
+    if (!t) {
+      t = { wins: 0, losses: 0, plus: 0 };
+      totals.set(name, t);
+    }
+    return t;
+  };
+  for (const game of games) {
+    const diff = (game.winner_score || 0) - (game.loser_score || 0);
+    for (const name of game.winners) {
+      const t = bump(name);
+      t.wins += 1;
+      t.plus += diff;
+    }
+    for (const name of game.losers) {
+      const t = bump(name);
+      t.losses += 1;
+      t.plus -= diff;
+    }
+  }
+  const rows: PlayerStat[] = [];
+  totals.forEach((t, player) => {
+    const played = t.wins + t.losses;
+    rows.push({
+      player,
+      wins: t.wins,
+      losses: t.losses,
+      games: played,
+      win_pct: played ? Math.round((t.wins / played) * 10000) / 10000 : 0,
+      plus_minus: t.plus,
+    });
+  });
+  rows.sort(
+    (a, b) =>
+      b.win_pct - a.win_pct || b.wins - a.wins || (b.plus_minus ?? 0) - (a.plus_minus ?? 0),
+  );
+  const minGames = minGamesForStandings(games.length);
+  const withRanks = (list: PlayerStat[]) => {
+    const ranks = competitionRanks(list, 'standings');
+    return list.map((row, i) => ({ ...row, rank: ranks[i] }));
+  };
+  const main = minGames <= 1 ? rows : rows.filter((r) => r.games >= minGames);
+  const occasional = minGames <= 1 ? [] : rows.filter((r) => r.games < minGames);
+  return { minGames, totalGames: games.length, stats: withRanks(main), occasional: withRanks(occasional) };
+}

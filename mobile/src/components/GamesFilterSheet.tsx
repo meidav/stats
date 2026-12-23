@@ -1,4 +1,3 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { X } from 'phosphor-react-native';
 import React, { useMemo, useState } from 'react';
 import {
@@ -14,13 +13,10 @@ import {
   View,
 } from 'react-native';
 
+import { DateRangeSection } from './DateRangeSection';
 import { spacing } from '../constants/theme';
 import {
   EMPTY_GAME_FILTERS,
-  QUICK_RANGES,
-  fromDateString,
-  shortDate,
-  toDateString,
   type GameFilters,
   type GameRelation,
   type GameResult,
@@ -52,7 +48,6 @@ export function GamesFilterSheet({
   const { colors } = theme;
   const [picker, setPicker] = useState<'player' | 'other' | null>(null);
   const [query, setQuery] = useState('');
-  const [dateOpen, setDateOpen] = useState<'from' | 'to' | null>(null);
   const set = (patch: Partial<GameFilters>) => onChange({ ...filters, ...patch });
   const onPrimary = theme.id === 'classic' ? '#121820' : '#FFFFFF';
 
@@ -157,39 +152,6 @@ export function GamesFilterSheet({
     );
   }
 
-  function dateField(which: 'from' | 'to', label: string) {
-    const value = filters[which];
-    const open = dateOpen === which;
-    return (
-      <View style={styles.dateCell}>
-        <TouchableOpacity
-          style={[styles.dateBox, value ? { borderColor: colors.primary } : null]}
-          onPress={() => setDateOpen(open ? null : which)}
-          accessibilityRole="button"
-          accessibilityLabel={`${label} date${value ? `, ${shortDate(value)}` : ''}`}
-        >
-          <Text style={styles.dateLabel}>{label.toUpperCase()}</Text>
-          <Text style={[styles.dateValue, !value && { color: colors.textMuted }]}>
-            {value ? shortDate(value) : 'Any'}
-          </Text>
-        </TouchableOpacity>
-        {open ? (
-          <DateTimePicker
-            value={value ? fromDateString(value) : new Date()}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(event, next) => {
-              if (Platform.OS === 'android') setDateOpen(null);
-              if (event.type === 'set' || Platform.OS === 'ios') {
-                if (next) set({ [which]: toDateString(next) } as Partial<GameFilters>);
-              }
-            }}
-          />
-        ) : null}
-      </View>
-    );
-  }
-
   const results: Array<{ key: GameResult; label: string }> = [
     { key: 'any', label: 'Any' },
     { key: 'won', label: 'Won' },
@@ -242,31 +204,11 @@ export function GamesFilterSheet({
             ) : null}
 
             <Text style={styles.label}>Dates</Text>
-            <View style={styles.dateRow}>
-              {dateField('from', 'From')}
-              {dateField('to', 'To')}
-            </View>
-            <View style={styles.quick}>
-              {QUICK_RANGES.map((r) => (
-                <TouchableOpacity
-                  key={r.label}
-                  style={styles.quickChip}
-                  onPress={() => set(r.range())}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.quickText}>{r.label}</Text>
-                </TouchableOpacity>
-              ))}
-              {filters.from || filters.to ? (
-                <TouchableOpacity
-                  style={styles.quickChip}
-                  onPress={() => set({ from: null, to: null })}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.quickText, { color: colors.primary }]}>Clear dates</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            <DateRangeSection
+              from={filters.from}
+              to={filters.to}
+              onChange={(range) => set(range)}
+            />
           </ScrollView>
 
           <TouchableOpacity

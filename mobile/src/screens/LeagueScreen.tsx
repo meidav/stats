@@ -43,7 +43,9 @@ import {
   activeGameFilterCount,
   activeStatFilterCount,
   dateRangeLabel,
+  computeStatsFromGames,
   filterGames,
+  gamesInRange,
   filterStats,
   sortGames,
   sortStats,
@@ -393,27 +395,41 @@ export function LeagueScreen({ route, navigation }: Props) {
     });
   }
 
+  // A date range recomputes standings from the games in range (needs the whole year loaded).
+  const rangeActive = !!(statFilters.from || statFilters.to);
+  const rangeStats = useMemo(
+    () =>
+      rangeActive && !hasMoreGames
+        ? computeStatsFromGames(gamesInRange(games, statFilters.from, statFilters.to))
+        : null,
+    [rangeActive, hasMoreGames, games, statFilters.from, statFilters.to],
+  );
+  const viewStats = rangeStats ? rangeStats.stats : stats;
+  const viewOccasional = rangeStats ? rangeStats.occasional : occasionalStats;
+  const effMinGames = rangeStats ? rangeStats.minGames : minGames;
+  const effTotalGames = rangeStats ? rangeStats.totalGames : totalGames;
+
   // Real standings ranks, so re-sorting by name or wins never renumbers anyone.
   const rankMap = useMemo(() => {
-    const ranks = competitionRanks(stats, 'standings');
+    const ranks = competitionRanks(viewStats, 'standings');
     const map = new Map<string, number | null>();
-    stats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
+    viewStats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
     return map;
-  }, [stats]);
+  }, [viewStats]);
   // Occasional players get no server rank, so number them within their own list.
   const occasionalRankMap = useMemo(() => {
-    const ranks = competitionRanks(occasionalStats, 'standings');
+    const ranks = competitionRanks(viewOccasional, 'standings');
     const map = new Map<string, number | null>();
-    occasionalStats.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
+    viewOccasional.forEach((row, i) => map.set(row.player, row.rank ?? ranks[i]));
     return map;
-  }, [occasionalStats]);
+  }, [viewOccasional]);
   const rankOf = useCallback(
     (row: { player: string }) => rankMap.get(row.player) ?? null,
     [rankMap],
   );
   const statPool = useMemo(
-    () => (statFilters.includeOccasional ? [...stats, ...occasionalStats] : stats),
-    [stats, occasionalStats, statFilters.includeOccasional],
+    () => (statFilters.includeOccasional ? [...viewStats, ...viewOccasional] : viewStats),
+    [viewStats, viewOccasional, statFilters.includeOccasional],
   );
   const standingsView = useMemo(
     () => sortStats(filterStats(statPool, statFilters), statSortKey, statSortDir, rankOf),
@@ -424,16 +440,16 @@ export function LeagueScreen({ route, navigation }: Props) {
       statFilters.includeOccasional
         ? []
         : sortStats(
-            filterStats(occasionalStats, statFilters),
+            filterStats(viewOccasional, statFilters),
             statSortKey,
             statSortDir,
             (row) => occasionalRankMap.get(row.player) ?? null,
           ),
-    [occasionalStats, statFilters, statSortKey, statSortDir, occasionalRankMap],
+    [viewOccasional, statFilters, statSortKey, statSortDir, occasionalRankMap],
   );
   const maxPoolGames = useMemo(
-    () => Math.max(1, ...[...stats, ...occasionalStats].map((row) => row.games)),
-    [stats, occasionalStats],
+    () => Math.max(1, ...[...viewStats, ...viewOccasional].map((row) => row.games)),
+    [viewStats, viewOccasional],
   );
   const filterCount = activeStatFilterCount(statFilters);
   const filtersActive = filterCount > 0;
@@ -470,6 +486,13 @@ export function LeagueScreen({ route, navigation }: Props) {
       onRemove: () => setStatFilters({ ...statFilters, winningOnly: false }),
     });
   }
+  if (rangeActive) {
+    statChips.push({
+      key: 'dates',
+      label: dateRangeLabel(statFilters.from, statFilters.to),
+      onRemove: () => setStatFilters({ ...statFilters, from: null, to: null }),
+    });
+  }
   if (statFilters.includeOccasional) {
     statChips.push({
       key: 'occ',
@@ -479,7 +502,7 @@ export function LeagueScreen({ route, navigation }: Props) {
   }
 
   const gameFilterCount = activeGameFilterCount(gameFilters);
-  const needsAllGames = gameSort !== 'newest' || gameFilterCount > 0;
+  const needsAllGames = gameSort !== 'newest' || gameFilterCount > 0 || rangeActive;
   const gamesComplete = !hasMoreGames;
   const filteredGames = useMemo(() => filterGames(games, gameFilters), [games, gameFilters]);
   const sortedGames = useMemo(() => sortGames(filteredGames, gameSort), [filteredGames, gameSort]);
@@ -571,8 +594,8 @@ export function LeagueScreen({ route, navigation }: Props) {
   const allTimeGames = years.reduce((sum, item) => sum + item.games, 0) || totalGames;
   const yearLabel = selectedYear ?? 'All time';
   const standingsHint =
-    minGames > 1 && totalGames > 0
-      ? `${minGames}+ games to rank (5% of ${totalGames} games${selectedYear ? ` in ${selectedYear}` : ''})`
+    effMinGames > 1 && effTotalGames > 0
+      ? `${effMinGames}+ games to rank (5% of ${effTotalGames} games${rangeActive ? ' in range' : selectedYear ? ` in ${selectedYear}` : ''})`
       : undefined;
 
   return (
@@ -737,7 +760,7 @@ export function LeagueScreen({ route, navigation }: Props) {
                   <Text style={styles.sectionEmpty}>
                     {filtersActive
                       ? 'No players match these filters.'
-                      : `No one has ${minGames}+ games yet for ${yearLabel.toLowerCase()}.`}
+                      : `No one has ${effMinGames}+ games yet for ${yearLabel.toLowerCase()}.`}
                   </Text>
                 )}
               </CollapsibleSection>
@@ -761,7 +784,7 @@ export function LeagueScreen({ route, navigation }: Props) {
                     onClearAll={() => setStatFilters(EMPTY_STAT_FILTERS)}
                   />
                   <Text style={styles.sectionHint}>
-                    Under {minGames} games (5% threshold{selectedYear ? ` in ${selectedYear}` : ''})
+                    Under {effMinGames} games (5% threshold{rangeActive ? ' in range' : selectedYear ? ` in ${selectedYear}` : ''})
                   </Text>
                   <StatsTable
                     stats={occasionalView}
@@ -864,8 +887,8 @@ export function LeagueScreen({ route, navigation }: Props) {
         onChange={setStatFilters}
         onClose={() => setStatFilterOpen(false)}
         maxGames={maxPoolGames}
-        resultCount={standingsView.length}
-        rankCutoff={minGames}
+        resultCount={rangeActive && !rangeStats ? null : standingsView.length}
+        rankCutoff={effMinGames}
         hasOccasional={occasionalStats.length > 0}
       />
 

@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { DateRangeSection } from './DateRangeSection';
 import { spacing } from '../constants/theme';
 import { EMPTY_STAT_FILTERS, type StatFilters } from '../lib/listControls';
 import { useThemeTokens } from '../lib/theme';
@@ -24,8 +26,8 @@ type Props = {
   onClose: () => void;
   /** Highest games count in the pool, caps the stepper. */
   maxGames: number;
-  /** Rows the current filters leave, for the apply button. */
-  resultCount: number;
+  /** Rows the current filters leave, for the apply button. Null while loading. */
+  resultCount: number | null;
   rankCutoff: number;
   /** Hide the occasional toggle when there are no occasional players. */
   hasOccasional: boolean;
@@ -64,6 +66,21 @@ export function StandingsFilterSheet({
               <Text style={styles.clear}>Clear all</Text>
             </TouchableOpacity>
           </View>
+
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+          <Text style={styles.label}>Dates</Text>
+          <DateRangeSection
+            from={filters.from}
+            to={filters.to}
+            onChange={(range) => set(range)}
+          />
+          {filters.from || filters.to ? (
+            <Text style={styles.hint}>Standings are recalculated from games in this range.</Text>
+          ) : null}
 
           <Text style={styles.label}>Player</Text>
           <TextInput
@@ -131,9 +148,13 @@ export function StandingsFilterSheet({
             </View>
           </View>
 
+          </ScrollView>
+
           <TouchableOpacity style={styles.apply} onPress={onClose} activeOpacity={0.85}>
             <Text style={styles.applyText}>
-              Show {resultCount} {resultCount === 1 ? 'player' : 'players'}
+              {resultCount == null
+                ? 'Show players'
+                : `Show ${resultCount} ${resultCount === 1 ? 'player' : 'players'}`}
             </Text>
           </TouchableOpacity>
         </View>
@@ -149,7 +170,9 @@ function makeStyles(theme: ReturnType<typeof useThemeTokens>) {
   return StyleSheet.create({
     scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
     kav: { flex: 1, justifyContent: 'flex-end' },
+    scroll: { flexGrow: 0 },
     sheet: {
+      maxHeight: '90%',
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
       backgroundColor: colors.surface,
