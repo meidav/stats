@@ -9,6 +9,7 @@
 {% block og_title %}{{ player.player }} | {{ league.name }}{% endblock %}
 {% block og_description %}{{ player.player }} stats in {{ league.name }} on PlayTracker.{% endblock %}
 {% block extra_head %}
+    <link rel="canonical" href="{{ canonical_url }}">
     {% if league.visibility == 'unlisted' %}
     <meta name="robots" content="noindex, nofollow">
     {% endif %}

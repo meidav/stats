@@ -1,6 +1,8 @@
 from flask import abort, redirect, render_template, request, send_from_directory, Response
 from urllib.parse import quote, unquote
 from datetime import date
+import time
+from xml.sax.saxutils import escape
 
 from arbel_prefix import is_arbel_request
 from api.brand import APP_NAME, APP_URL
@@ -29,6 +31,45 @@ from api.web_present import (
 
 
 GAMES_PAGE_SIZE = 50
+
+# Players need this many games before their page goes in the sitemap. Thinner pages
+# are still reachable, they just are not offered to search engines up front.
+SITEMAP_MIN_PLAYER_GAMES = 5
+_SITEMAP_TTL_SECONDS = 3600
+_sitemap_cache = {"at": 0.0, "xml": None}
+
+
+def _build_sitemap_xml():
+    urls = [(f"{APP_URL}/", None), (f"{APP_URL}/leagues", None)]
+    for league in search_public_leagues(query=None, limit=5000) or []:
+        slug = league.get("slug")
+        if not slug:
+            continue
+        urls.append((f"{APP_URL}/l/{slug}", None))
+        for sport in get_sports_for_league(league["id"]) or []:
+            try:
+                stats = compute_sport_stats(sport["id"])
+            except ValueError:
+                continue
+            rows = (stats.get("stats") or []) + (stats.get("occasional_stats") or [])
+            for row in rows:
+                if (row.get("games") or 0) < SITEMAP_MIN_PLAYER_GAMES:
+                    continue
+                name = quote(str(row["player"]), safe="")
+                urls.append((f"{APP_URL}/l/{slug}/p/{name}?sport={sport['id']}", None))
+    seen = set()
+    body = []
+    for loc, _ in urls:
+        if loc in seen:
+            continue
+        seen.add(loc)
+        body.append(f"  <url><loc>{escape(loc)}</loc></url>")
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(body)
+        + "\n</urlset>\n"
+    )
 
 
 def _abort_if_arbel():
@@ -134,6 +175,15 @@ def register_public_web(app):
             return Response(photo["bytes"], mimetype=photo.get("mime") or "image/jpeg")
         abort(404)
 
+    @app.route("/sitemap.xml")
+    def sitemap_xml():
+        _abort_if_arbel()
+        now = time.time()
+        if not _sitemap_cache["xml"] or now - _sitemap_cache["at"] > _SITEMAP_TTL_SECONDS:
+            _sitemap_cache["xml"] = _build_sitemap_xml()
+            _sitemap_cache["at"] = now
+        return Response(_sitemap_cache["xml"], mimetype="application/xml")
+
     @app.route("/media/avatars/<int:user_id>")
     def user_avatar_photo(user_id):
         from api.user_avatar import get_user_avatar
@@ -225,6 +275,10 @@ def register_public_web(app):
             all_time_games=sum(item.get("games") or 0 for item in years),
             year_base=f"/l/{league['slug']}/p/{quote(name, safe='')}?sport={sport['id']}",
             share_url=share_url,
+            canonical_url=(
+                f"{APP_URL}/l/{league['slug']}/p/"
+                f"{quote(profile.get('player') or name, safe='')}?sport={sport['id']}"
+            ),
             app_scheme_url=f"playtracker://l/{league['slug']}",
             app_name=APP_NAME,
         )
